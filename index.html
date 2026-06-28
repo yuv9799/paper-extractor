@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PYQ Question Extractor</title>
+
+  <!-- PDF.js (for PDF→Image conversion) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- Font Awesome -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; background: #0f172a; color: #f1f5f9; min-height: 100vh; }
+    .container { max-width: 780px; margin: 0 auto; padding: 2rem 1rem; }
+    h1 { font-size: 28px; font-weight: 700; color: #6366f1; margin-bottom: 0.5rem; }
+    .subtitle { color: #94a3b8; font-size: 14px; margin-bottom: 2rem; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.25rem; }
+    label { font-size: 13px; font-weight: 500; color: #94a3b8; display: block; margin-bottom: 6px; }
+    input[type=text], input[type=password], textarea { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; color: #f1f5f9; font-size: 14px; outline: none; font-family: 'Inter', sans-serif; }
+    input:focus, textarea:focus { border-color: #6366f1; }
+    textarea { resize: vertical; min-height: 200px; }
+    .tag { display: inline-flex; align-items: center; gap: 6px; background: #6366f1; color: white; border-radius: 20px; padding: 4px 12px; font-size: 13px; margin: 4px; }
+    .tag button { background: none; border: none; color: white; cursor: pointer; font-size: 16px; line-height: 1; }
+    #topic-tags { margin-top: 10px; min-height: 36px; }
+
+    /* Input Method Tabs */
+    .input-tabs { display: flex; gap: 0; margin-bottom: 0; border: 1px solid #334155; border-radius: 8px 8px 0 0; overflow: hidden; }
+    .input-tab { flex: 1; padding: 12px 16px; background: #0f172a; color: #64748b; border: none; cursor: pointer; font-size: 13px; font-weight: 500; font-family: 'Inter', sans-serif; transition: all 0.2s; text-align: center; }
+    .input-tab:hover { color: #94a3b8; }
+    .input-tab.active { background: #1e293b; color: #6366f1; box-shadow: inset 0 -2px 0 #6366f1; }
+    .input-tab i { margin-right: 6px; }
+    .input-panel { display: none; padding: 1.25rem; border: 1px solid #334155; border-top: none; border-radius: 0 0 8px 8px; }
+    .input-panel.active { display: block; }
+
+    /* Image upload */
+    .image-zone { border: 2px dashed #334155; border-radius: 8px; padding: 2rem; text-align: center; cursor: pointer; color: #64748b; transition: border-color 0.2s; }
+    .image-zone:hover, .image-zone.drag-over { border-color: #6366f1; color: #6366f1; }
+    .image-preview { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .image-preview-item { position: relative; width: 100px; height: 120px; border-radius: 8px; overflow: hidden; border: 1px solid #334155; }
+    .image-preview-item img { width: 100%; height: 80px; object-fit: cover; }
+    .image-preview-item .file-name { font-size: 10px; color: #94a3b8; padding: 4px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .image-preview-item .remove-img { position: absolute; top: 2px; right: 2px; background: rgba(239,68,68,0.9); border: none; color: white; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+    .btn-primary { background: #6366f1; color: white; border: none; border-radius: 8px; padding: 12px 28px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 1rem; transition: opacity 0.2s; }
+    .btn-primary:hover { opacity: 0.85; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: transparent; color: #f1f5f9; border: 1px solid #334155; border-radius: 8px; padding: 8px 18px; font-size: 14px; cursor: pointer; transition: border-color 0.2s; }
+    .btn-secondary:hover { border-color: #6366f1; }
+
+    #loading-screen { text-align: center; padding: 4rem 2rem; display: none; }
+    .spinner { width: 48px; height: 48px; border: 4px solid #334155; border-top-color: #6366f1; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 1.5rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 10px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.5rem; }
+    .tab { background: #1e293b; border: 1px solid #334155; color: #94a3b8; border-radius: 20px; padding: 6px 16px; font-size: 13px; cursor: pointer; transition: all 0.2s; }
+    .tab.active { background: #6366f1; border-color: #6366f1; color: white; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .q-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 10px; transition: transform 0.15s; }
+    .q-card:hover { transform: translateY(-2px); }
+    .q-meta { font-size: 11px; color: #6366f1; font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .q-text { font-size: 14px; color: #e2e8f0; line-height: 1.65; }
+    .empty { color: #64748b; text-align: center; padding: 2rem; font-size: 14px; }
+    .export-btns { display: flex; gap: 8px; margin-top: 1rem; flex-wrap: wrap; }
+    .progress-bar { height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden; margin-top: 1rem; }
+    .progress-fill { height: 100%; background: #6366f1; width: 0%; transition: width 0.3s; }
+    .toast { position: fixed; bottom: 2rem; right: 2rem; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 1rem 1.5rem; color: #f1f5f9; z-index: 1000; animation: slideIn 0.3s; display: none; max-width: 400px; }
+    .toast.success { border-color: #22c55e; }
+    .toast.error { border-color: #ef4444; }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    @media (max-width: 480px) { h1 { font-size: 22px; } .top-bar { flex-direction: column; align-items: flex-start; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Setup View -->
+    <div id="setup-screen">
+      <h1>PYQ Question Extractor</h1>
+      <p class="subtitle">Upload photos or paste text from question papers — AI extracts topic-wise questions</p>
+
+      <div class="card">
+        <label>Subject Name</label>
+        <input type="text" id="subject" placeholder="e.g., Operating Systems, Data Structures" autocomplete="off">
+
+        <label style="margin-top: 1rem;">Topics to Extract</label>
+        <input type="text" id="topic-input" placeholder="Type a topic and press Enter (e.g., Deadlock, Scheduling)" autocomplete="off">
+        <div id="topic-tags"></div>
+        <p style="font-size: 12px; color: #64748b; margin-top: 6px;">Press Enter to add topics. Click × to remove.</p>
+      </div>
+
+      <!-- Input Method Selection -->
+      <div class="card" style="padding: 0;">
+        <div class="input-tabs">
+          <button class="input-tab active" onclick="switchInputTab('image')">
+            <i class="fas fa-image"></i> Upload Images
+          </button>
+          <button class="input-tab" onclick="switchInputTab('text')">
+            <i class="fas fa-paste"></i> Paste Text
+          </button>
+        </div>
+
+        <!-- Image Upload Panel -->
+        <div class="input-panel active" id="panel-image">
+          <label>Upload photos of the question paper</label>
+          <div class="image-zone" id="image-drop-zone">
+            <i class="fas fa-cloud-upload-alt" style="font-size: 32px; margin-bottom: 8px; display: block;"></i>
+            Drag & drop images here or click to browse
+            <input type="file" id="imageInput" multiple accept="image/*" style="display: none;">
+          </div>
+          <div class="image-preview" id="image-preview"></div>
+          <p style="font-size: 12px; color: #64748b; margin-top: 8px;">
+            <i class="fas fa-info-circle"></i> Supported: JPG, PNG — clear photos work best
+          </p>
+        </div>
+
+        <!-- Text Paste Panel -->
+        <div class="input-panel" id="panel-text">
+          <label>Paste question paper text here</label>
+          <textarea id="pasted-text" placeholder="Copy text from your PDF or any source and paste it here...&#10;&#10;Example:&#10;Q1. What is deadlock? Explain necessary conditions. (5 marks) (2023)&#10;Q2. Explain banker's algorithm with example. (10 marks) (2022)"></textarea>
+          <p style="font-size: 12px; color: #64748b; margin-top: 8px;">
+            <i class="fas fa-info-circle"></i> Include marks and year if available for better extraction
+          </p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 1rem;">
+        <label for="apikey">Gemini API Key</label>
+        <input type="password" id="apikey" placeholder="Paste your Gemini API key here..." />
+        <p class="api-note" style="font-size: 12px; color: #6366f1; margin-top: 6px;">
+          Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color: #6366f1;">aistudio.google.com</a> — no credit card needed
+        </p>
+      </div>
+
+      <button class="btn-primary" id="process-btn" onclick="extractQuestions()">
+        <i class="fas fa-magic"></i> Extract Questions
+      </button>
+    </div>
+
+    <!-- Loading View -->
+    <div id="loading-screen">
+      <div class="spinner"></div>
+      <h3 id="loading-title">Analyzing question paper...</h3>
+      <p id="loading-subtitle" style="color: #94a3b8;">Sending to Gemini AI for extraction</p>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+
+    <!-- Results View -->
+    <div id="results-screen" style="display: none;">
+      <div class="top-bar">
+        <div>
+          <h2 id="result-subject" style="font-size: 20px;"></h2>
+          <p id="result-count" style="color: #94a3b8; font-size: 14px;"></p>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <input type="text" class="search-box" id="search-box" placeholder="Search questions..." oninput="filterQuestions()" style="width: 180px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; color: #f1f5f9; font-size: 13px; outline: none;">
+        </div>
+      </div>
+
+      <div class="tabs" id="tabs"></div>
+      <div id="panels"></div>
+
+      <div class="export-btns">
+        <button class="btn-secondary" onclick="downloadPDF()"><i class="fas fa-file-pdf"></i> Export PDF</button>
+        <button class="btn-secondary" onclick="exportToJSON()"><i class="fas fa-file-code"></i> Export JSON</button>
+        <button class="btn-secondary" onclick="copyAll()"><i class="fas fa-copy"></i> Copy All</button>
+        <button class="btn-secondary" onclick="startOver()"><i class="fas fa-arrow-left"></i> New Extraction</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+// ============ GLOBALS ============
+var topics = [];
+var uploadedImages = [];
+var extractedData = null;
+var activeInputMethod = 'image'; // 'image' or 'text'
+
+// ============ ON PAGE LOAD ============
+window.onload = function() {
+  var saved = localStorage.getItem('gemini_key');
+  if (saved) document.getElementById('apikey').value = saved;
+
+  // Topic input
+  document.getElementById('topic-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addTopic(this.value.trim());
+      this.value = '';
+    }
+  });
+
+  // Image input
+  document.getElementById('imageInput').addEventListener('change', function() {
+    for (var i = 0; i < this.files.length; i++) {
+      var f = this.files[i];
+      if (f.type.startsWith('image/')) {
+        var already = uploadedImages.find(function(x) { return x.file.name === f.name; });
+        if (!already) {
+          var reader = new FileReader();
+          reader.onload = function(e) {
+            uploadedImages.push({ file: f, dataUrl: e.target.result });
+            renderImagePreviews();
+          };
+          reader.readAsDataURL(f);
+        }
+      }
+    }
+    renderImagePreviews();
+  });
+
+  // Image drag & drop
+  var dropZone = document.getElementById('image-drop-zone');
+  dropZone.addEventListener('click', function() {
+    document.getElementById('imageInput').click();
+  });
+  dropZone.addEventListener('dragover', function(e) {
+    e.preventDefault();
+    this.classList.add('drag-over');
+  });
+  dropZone.addEventListener('dragleave', function() {
+    this.classList.remove('drag-over');
+  });
+  dropZone.addEventListener('drop', function(e) {
+    e.preventDefault();
+    this.classList.remove('drag-over');
+    var files = e.dataTransfer.files;
+    for (var i = 0; i < files.length; i++) {
+      if (files[i].type.startsWith('image/')) {
+        var reader = new FileReader();
+        reader.onload = function(ev) {
+          uploadedImages.push({ file: files[i], dataUrl: ev.target.result });
+          renderImagePreviews();
+        };
+        reader.readAsDataURL(files[i]);
+      }
+    }
+  });
+};
+
+// ============ INPUT TAB SWITCHING ============
+function switchInputTab(method) {
+  activeInputMethod = method;
+  document.querySelectorAll('.input-tab').forEach(function(tab, i) {
+    tab.classList.toggle('active', (i === 0 && method === 'image') || (i === 1 && method === 'text'));
+  });
+  document.getElementById('panel-image').classList.toggle('active', method === 'image');
+  document.getElementById('panel-text').classList.toggle('active', method === 'text');
+}
+
+// ============ TOPICS ============
+function addTopic(val) {
+  if (!val) return;
+  if (topics.indexOf(val) === -1) {
+    topics.push(val);
+    renderTopicTags();
+  }
+}
+
+function removeTopic(val) {
+  topics = topics.filter(function(t) { return t !== val; });
+  renderTopicTags();
+}
+
+function renderTopicTags() {
+  var container = document.getElementById('topic-tags');
+  if (topics.length === 0) {
+    container.innerHTML = '<span style="color:#64748b;font-size:13px;">Press Enter to add topics</span>';
+    return;
+  }
+  container.innerHTML = topics.map(function(t) {
+    return '<span class="tag">' + t + ' <button onclick="removeTopic(\'' + t + '\')">×</button></span>';
+  }).join('');
+}
+
+// ============ IMAGE PREVIEWS ============
+function removeImage(index) {
+  uploadedImages.splice(index, 1);
+  renderImagePreviews();
+}
+
+function renderImagePreviews() {
+  var container = document.getElementById('image-preview');
+  if (uploadedImages.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+  container.innerHTML = uploadedImages.map(function(img, i) {
+    return '<div class="image-preview-item">' +
+      '<button class="remove-img" onclick="removeImage(' + i + ')">×</button>' +
+      '<img src="' + img.dataUrl + '" alt="' + img.file.name + '">' +
+      '<div class="file-name">' + img.file.name + '</div>' +
+      '</div>';
+  }).join('');
+}
+
+// ============ CONVERT IMAGE TO BASE64 FOR GEMINI ============
+function dataUrlToGeminiImage(dataUrl) {
+  // dataUrl format: "data:image/jpeg;base64,XXXXX"
+  var parts = dataUrl.split(',');
+  var mimePart = dataUrl.split(';')[0].split(':')[1]; // "image/jpeg"
+  var base64 = parts[1];
+  return {
+    inlineData: {
+      mimeType: mimePart,
+      data: base64
+    }
+  };
+}
+
+// ============ CALL GEMINI WITH IMAGES ============
+async function callGeminiWithImages(apiKey, subject, topicsList, images, retryCount) {
+  if (retryCount === undefined) retryCount = 0;
+
+  var topicsSection = topicsList.map(function(t, i) {
+    return '- "' + t + '"';
+  }).join('\n');
+
+  var textPrompt = 'You are an expert exam paper analyzer. I will send you images of exam question papers for the subject "' + subject + '".\n\n' +
+    'TOPICS TO EXTRACT QUESTIONS FOR:\n' + topicsSection + '\n\n' +
+    'YOUR TASK:\n' +
+    '1. Read ALL images carefully\n' +
+    '2. For EACH topic listed above, find EVERY question from the papers that relates to that topic\n' +
+    '3. Read the question text exactly as written — do not paraphrase\n' +
+    '4. Note the year and marks for each question if visible\n' +
+    '5. For each topic, also suggest 3 YouTube search queries that would help students learn that topic\n\n' +
+    'Return ONLY pure JSON in this EXACT structure (no markdown, no backticks, no explanation):\n' +
+    '{\n' +
+    '  "subject": "' + subject + '",\n' +
+    '  "totalQuestions": 5,\n' +
+    '  "topics": [\n' +
+    '    {\n' +
+    '      "name": "topic name",\n' +
+    '      "questions": [\n' +
+    '        {\n' +
+    '          "text": "exact question text",\n' +
+    '          "year": "2023",\n' +
+    '          "marks": "5"\n' +
+    '        }\n' +
+    '      ],\n' +
+    '      "keyConcepts": ["concept 1", "concept 2"],\n' +
+    '      "youtubeQueries": ["search query 1 for video lecture", "search query 2", "search query 3"]\n' +
+    '    }\n' +
+    '  ]\n' +
+    '}';
+
+  // Build content parts: text + images
+  var parts = [{ text: textPrompt }];
+  images.forEach(function(img) {
+    parts.push(dataUrlToGeminiImage(img.dataUrl));
+  });
+
+  return await sendToGemini(apiKey, parts, retryCount);
+}
+
+// ============ CALL GEMINI WITH PASTED TEXT ============
+async function callGeminiWithText(apiKey, subject, topicsList, pastedText, retryCount) {
+  if (retryCount === undefined) retryCount = 0;
+
+  var topicsSection = topicsList.map(function(t, i) {
+    return '- "' + t + '"';
+  }).join('\n');
+
+  var prompt = 'You are an expert exam paper analyzer. Below is the text content of exam question papers for the subject "' + subject + '".\n\n' +
+    'EXAM PAPER TEXT:\n' + pastedText + '\n\n' +
+    'TOPICS TO EXTRACT QUESTIONS FOR:\n' + topicsSection + '\n\n' +
+    'YOUR TASK:\n' +
+    '1. Read the text carefully\n' +
+    '2. For EACH topic listed above, find EVERY question that relates to that topic\n' +
+    '3. Use the exact question text — do not paraphrase\n' +
+    '4. Note the year and marks for each question if present\n' +
+    '5. For each topic, also suggest 3 YouTube search queries for learning that topic\n\n' +
+    'Return ONLY pure JSON in this EXACT structure (no markdown, no backticks, no explanation):\n' +
+    '{\n' +
+    '  "subject": "' + subject + '",\n' +
+    '  "totalQuestions": 5,\n' +
+    '  "topics": [\n' +
+    '    {\n' +
+    '      "name": "topic name",\n' +
+    '      "questions": [\n' +
+    '        {\n' +
+    '          "text": "exact question text",\n' +
+    '          "year": "2023",\n' +
+    '          "marks": "5"\n' +
+    '        }\n' +
+    '      ],\n' +
+    '      "keyConcepts": ["concept 1", "concept 2"],\n' +
+    '      "youtubeQueries": ["search query 1", "search query 2", "search query 3"]\n' +
+    '    }\n' +
+    '  ]\n' +
+    '}';
+
+  return await sendToGemini(apiKey, [{ text: prompt }], retryCount);
+}
+
+// ============ GEMINI API SENDER (shared by both methods) ============
+async function sendToGemini(apiKey, parts, retryCount) {
+  try {
+    var response = await fetch(
+      'https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent?key=' + apiKey,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: parts }],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 8192 }
+        })
+      }
+    );
+
+    if (!response.ok) {
+      var errData;
+      try { errData = await response.json(); } catch (e) { errData = {}; }
+      var errMsg = errData.error ? errData.error.message : response.status;
+
+      if ((response.status === 429 || response.status === 503) && retryCount < 2) {
+        console.warn('Rate limit hit, retrying in 5s... (attempt ' + (retryCount + 1) + ')');
+        await new Promise(function(r) { setTimeout(r, 5000); });
+        return sendToGemini(apiKey, parts, retryCount + 1);
+      }
+      throw new Error('API error (' + response.status + '): ' + errMsg);
+    }
+
+    var data = await response.json();
+    if (!data.candidates || !data.candidates[0]) {
+      throw new Error('Gemini returned empty response. Check your API key.');
+    }
+
+    var rawText = data.candidates[0].content.parts[0].text;
+    console.log('RAW GEMINI RESPONSE:', rawText);
+
+    return parseGeminiResponse(rawText);
+
+  } catch (err) {
+    if (retryCount < 2) {
+      console.warn('API call failed, retrying in 5s... (attempt ' + (retryCount + 1) + '). Error: ' + err.message);
+      await new Promise(function(r) { setTimeout(r, 5000); });
+      return sendToGemini(apiKey, parts, retryCount + 1);
+    }
+    throw err;
+  }
+}
+
+// ============ PARSE GEMINI JSON RESPONSE ============
+function parseGeminiResponse(rawText) {
+  // Strip markdown code fences
+  var cleanedText = rawText.replace(/```(?:json)?\s*([\s\S]*?)```/gi, '$1').trim();
+
+  // Find JSON boundaries
+  var start = cleanedText.indexOf('{');
+  var end = cleanedText.lastIndexOf('}');
+  if (start === -1 || end === -1) {
+    throw new Error('Gemini did not return valid JSON.\nResponse:\n' + rawText.substring(0, 500));
+  }
+
+  var jsonString = cleanedText.substring(start, end + 1);
+
+  var parsed;
+  try {
+    parsed = JSON.parse(jsonString);
+  } catch (e) {
+    throw new Error('Could not parse Gemini response as JSON: ' + e.message + '\n' + jsonString.substring(0, 500));
+  }
+
+  if (!parsed.topics || !Array.isArray(parsed.topics)) {
+    throw new Error('Response missing "topics" array.\n' + rawText.substring(0, 500));
+  }
+
+  // Count total questions
+  var total = 0;
+  parsed.topics.forEach(function(t) {
+    if (t.questions && Array.isArray(t.questions)) {
+      total += t.questions.length;
+    }
+  });
+  parsed.totalQuestions = total;
+
+  if (total === 0) {
+    console.warn('Gemini returned 0 questions across all topics.');
+  }
+
+  return parsed;
+}
+
+// ============ GENERATE PDF ============
+function downloadPDF() {
+  if (!extractedData) { showToast('No data to download yet.', 'error'); return; }
+  var jspdf = window.jspdf;
+  if (!jspdf) { showToast('jsPDF not loaded.', 'error'); return; }
+  var doc = new jspdf.jsPDF({ format: 'a4', unit: 'mm' });
+  var margin = 20;
+  var pageW = doc.internal.pageSize.getWidth();
+  var pageH = doc.internal.pageSize.getHeight();
+  var y = margin;
+
+  doc.setFontSize(22); doc.setFont('helvetica', 'bold');
+  doc.text('PYQ Question Extractor', pageW / 2, 60, { align: 'center' });
+  doc.setFontSize(16);
+  doc.text(extractedData.subject, pageW / 2, 78, { align: 'center' });
+  doc.setFontSize(11); doc.setFont('helvetica', 'normal');
+  doc.text('Topics: ' + extractedData.topics.map(function(t) { return t.name; }).join(', '), pageW / 2, 94, { align: 'center' });
+  doc.text('Total Questions: ' + extractedData.totalQuestions, pageW / 2, 106, { align: 'center' });
+  doc.text('Generated: ' + new Date().toLocaleDateString(), pageW / 2, 118, { align: 'center' });
+
+  extractedData.topics.forEach(function(topic) {
+    doc.addPage(); y = margin;
+    doc.setFontSize(15); doc.setFont('helvetica', 'bold');
+    doc.text(topic.name + ' (' + topic.questions.length + ' questions)', margin, y);
+    y += 10;
+    doc.setLineWidth(0.3);
+    doc.line(margin, y, pageW - margin, y);
+    y += 8;
+
+    topic.questions.forEach(function(q, idx) {
+      if (y > pageH - 30) { doc.addPage(); y = margin; }
+      doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+      doc.text('Q' + (idx + 1) + '.  [' + (q.year || '?') + ']  ' + (q.marks ? '(' + q.marks + ' marks)' : ''), margin, y);
+      y += 6;
+      doc.setFont('helvetica', 'normal');
+      var lines = doc.splitTextToSize(q.text, pageW - margin * 2);
+      lines.forEach(function(line) {
+        if (y > pageH - 20) { doc.addPage(); y = margin; }
+        doc.text(line, margin, y);
+        y += 5.5;
+      });
+      y += 5;
+    });
+  });
+
+  doc.save(extractedData.subject.replace(/\s+/g, '_') + '_PYQ.pdf');
+}
+
+// ============ RENDER RESULTS ============
+function renderResults(data) {
+  extractedData = data;
+
+  document.getElementById('result-subject').textContent = data.subject;
+  document.getElementById('result-count').textContent = data.totalQuestions + ' questions found across ' + data.topics.length + ' topics';
+
+  // Build tabs
+  var tabsHtml = data.topics.map(function(t, i) {
+    return '<button class="tab ' + (i === 0 ? 'active' : '') + '" onclick="showTab(' + i + ')">' +
+      t.name + ' <span style="background:#6366f1;color:white;border-radius:10px;padding:1px 7px;font-size:11px;">' + t.questions.length + '</span>' +
+      '</button>';
+  }).join('');
+  document.getElementById('tabs').innerHTML = tabsHtml;
+
+  // Build panels
+  var panelsHtml = data.topics.map(function(t, i) {
+    var questionsHtml = '';
+    if (t.questions.length === 0) {
+      questionsHtml = '<div class="empty">No questions found for this topic in the uploaded papers.</div>';
+    } else {
+      questionsHtml = t.questions.map(function(q, idx) {
+        return '<div class="q-card">' +
+          '<div class="q-meta">Q' + (idx + 1) +
+          (q.year ? ' &nbsp;·&nbsp; ' + q.year : '') +
+          (q.marks ? ' &nbsp;·&nbsp; ' + q.marks + ' marks' : '') +
+          '</div>' +
+          '<div class="q-text">' + q.text + '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    // YouTube recommendations for this topic
+    var ytHtml = '';
+    if (t.youtubeQueries && t.youtubeQueries.length > 0) {
+      ytHtml = '<div style="margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid #334155;">' +
+        '<h4 style="font-size:13px;color:#94a3b8;margin-bottom:10px;">' +
+        '<i class="fab fa-youtube" style="color:#ef4444"></i> &nbsp; Recommended Video Lectures for ' + t.name +
+        '</h4>' +
+        t.youtubeQueries.map(function(query) {
+          var url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
+          return '<a href="' + url + '" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:8px;color:#f87171;text-decoration:none;font-size:13px;padding:8px 12px;background:#1e293b;border-radius:8px;margin-bottom:6px;border:1px solid #334155;">' +
+            '<i class="fab fa-youtube" style="color:#ef4444;font-size:20px;flex-shrink:0;"></i>' +
+            '<span style="flex:1;">' + query + '</span>' +
+            '<i class="fas fa-external-link-alt" style="font-size:11px;color:#64748b;flex-shrink:0;"></i>' +
+            '</a>';
+        }).join('') +
+        '</div>';
+    }
+
+    return '<div class="panel ' + (i === 0 ? 'active' : '') + '" id="panel-' + i + '">' + questionsHtml + ytHtml + '</div>';
+  }).join('');
+
+  document.getElementById('panels').innerHTML = panelsHtml;
+}
+
+function showTab(index) {
+  document.querySelectorAll('.tab').forEach(function(t, i) {
+    t.classList.toggle('active', i === index);
+  });
+  document.querySelectorAll('.panel').forEach(function(p, i) {
+    p.classList.toggle('active', i === index);
+  });
+}
+
+// ============ FILTER / SEARCH ============
+function filterQuestions() {
+  var search = document.getElementById('search-box').value.toLowerCase();
+  var panels = document.querySelectorAll('.panel');
+  panels.forEach(function(panel) {
+    var cards = panel.querySelectorAll('.q-card');
+    cards.forEach(function(card) {
+      var text = card.querySelector('.q-text').textContent.toLowerCase();
+      card.style.display = (!search || text.indexOf(search) > -1) ? '' : 'none';
+    });
+  });
+}
+
+// ============ EXPORT JSON ============
+function exportToJSON() {
+  if (!extractedData) { showToast('No data to export yet.', 'error'); return; }
+  var json = JSON.stringify(extractedData, null, 2);
+  var blob = new Blob([json], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = extractedData.subject.replace(/\s+/g, '_') + '_PYQ.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ============ COPY ALL ============
+function copyAll() {
+  if (!extractedData) { showToast('No data to copy yet.', 'error'); return; }
+  var text = extractedData.subject + '\n' +
+    '='.repeat(extractedData.subject.length) + '\n\n';
+  extractedData.topics.forEach(function(topic) {
+    text += 'Topic: ' + topic.name + '\n';
+    text += '-'.repeat(40) + '\n';
+    topic.questions.forEach(function(q, i) {
+      text += 'Q' + (i + 1) + '. [' + (q.year || '?') + ']' +
+        (q.marks ? ' (' + q.marks + ' marks)' : '') + '\n';
+      text += q.text + '\n\n';
+    });
+  });
+  navigator.clipboard.writeText(text).then(function() {
+    showToast('Copied to clipboard!', 'success');
+  }).catch(function() {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('Copied to clipboard!', 'success');
+  });
+}
+
+// ============ START OVER ============
+function startOver() {
+  topics = [];
+  uploadedImages = [];
+  extractedData = null;
+  document.getElementById('subject').value = '';
+  document.getElementById('topic-input').value = '';
+  document.getElementById('pasted-text').value = '';
+  renderTopicTags();
+  renderImagePreviews();
+  document.getElementById('results-screen').style.display = 'none';
+  document.getElementById('setup-screen').style.display = 'block';
+}
+
+// ============ TOAST ============
+function showToast(message, type) {
+  var toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.className = 'toast ' + (type || '');
+  toast.style.display = 'block';
+  setTimeout(function() { toast.style.display = 'none'; }, 3000);
+}
+
+// ============ MAIN EXTRACT FUNCTION ============
+async function extractQuestions() {
+  // Auto-add topic if user typed but didn't press Enter
+  var topicInputEl = document.getElementById('topic-input');
+  if (topicInputEl && topicInputEl.value.trim()) {
+    addTopic(topicInputEl.value.trim());
+    topicInputEl.value = '';
+  }
+
+  var subject = document.getElementById('subject').value.trim();
+  var apiKey = document.getElementById('apikey').value.trim();
+
+  // Validation
+  if (!subject) { showToast('Please enter the Subject Name.', 'error'); return; }
+  if (topics.length === 0) { showToast('Please add at least one topic.', 'error'); return; }
+  if (!apiKey) { showToast('Please enter your Gemini API key.', 'error'); return; }
+
+  if (activeInputMethod === 'image' && uploadedImages.length === 0) {
+    showToast('Please upload at least one image of the question paper.', 'error'); return;
+  }
+  if (activeInputMethod === 'text' && !document.getElementById('pasted-text').value.trim()) {
+    showToast('Please paste the question paper text.', 'error'); return;
+  }
+
+  localStorage.setItem('gemini_key', apiKey);
+
+  // Show loading screen
+  document.getElementById('setup-screen').style.display = 'none';
+  document.getElementById('loading-screen').style.display = 'block';
+
+  // Animate progress
+  var progressFill = document.getElementById('progress-fill');
+  progressFill.style.width = '30%';
+  document.getElementById('loading-title').textContent = 'Sending to Gemini AI...';
+
+  try {
+    var data;
+
+    if (activeInputMethod === 'image') {
+      document.getElementById('loading-subtitle').textContent = 'Analyzing ' + uploadedImages.length + ' image(s) with Gemini Vision...';
+      progressFill.style.width = '50%';
+      data = await callGeminiWithImages(apiKey, subject, topics, uploadedImages);
+    } else {
+      document.getElementById('loading-subtitle').textContent = 'Analyzing pasted text with Gemini AI...';
+      progressFill.style.width = '50%';
+      data = await callGeminiWithText(apiKey, subject, topics, document.getElementById('pasted-text').value.trim());
+    }
+
+    progressFill.style.width = '90%';
+    await new Promise(function(r) { setTimeout(r, 300); });
+
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('results-screen').style.display = 'block';
+    renderResults(data);
+
+    if (data.totalQuestions === 0) {
+      showToast('Gemini found 0 questions. Check the console (F12) for details.', 'error');
+    } else {
+      showToast('Found ' + data.totalQuestions + ' questions!', 'success');
+    }
+
+  } catch (err) {
+    console.error('EXTRACTION ERROR:', err);
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('setup-screen').style.display = 'block';
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+</script>
+</body>
+</html>
